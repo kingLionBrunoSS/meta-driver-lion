@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#09090b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Meta Driver - Controle Dinâmico de Corridas</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Phosphor Icons para ícones modernos e legíveis -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        zinc: {
+                            850: '#1f1f23',
+                            925: '#111114',
+                            950: '#09090b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Ajustes globais para toque mobile e prevenção de zoom acidental */
+        body {
+            background-color: #09090b;
+            color: #fafafa;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        /* Ocultar setas de input numérico */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* Animação suave para novos itens e modais */
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+
+        /* Barra de rolagem discreta */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #09090b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between antialiased selection:bg-emerald-500 selection:text-zinc-950">
+
+    <!-- Container Principal Mobile-First -->
+    <div class="w-full max-w-md mx-auto px-4 pt-4 pb-8 flex-1 flex flex-col gap-4">
+
+        <!-- Cabeçalho -->
+        <header class="flex items-center justify-between py-1">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <i class="ph-fill ph-steering-wheel text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight text-white leading-none">Meta Driver</h1>
+                    <p class="text-xs text-zinc-400 font-medium mt-0.5" id="header-goal-summary">Meta: R$ 500,00 • 33 corridas</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- Botão Dica App -->
+                <button onclick="openModal('install-modal')" aria-label="Como instalar no celular" class="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
+                    <i class="ph ph-device-mobile text-xl"></i>
+                </button>
+                <!-- Botão Configurar Meta -->
+                <button onclick="openSettingsModal()" class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:border-emerald-500/50 active:scale-95 transition text-xs font-semibold">
+                    <i class="ph-bold ph-sliders-horizontal text-base text-emerald-400"></i>
+                    <span>Meta</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- CARD DESTAQUE PRINCIPAL: Novo Ticket Médio Necessário -->
+        <section id="hero-card" class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-zinc-950 border border-zinc-800 p-5 shadow-2xl">
+            <!-- Brilho de fundo sutil -->
+            <div id="hero-glow" class="absolute -top-16 -right-16 w-40 h-40 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none transition-colors duration-500"></div>
+
+            <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5" id="hero-badge">
+                    <i class="ph-fill ph-target text-sm"></i>
+                    Novo Ticket Médio Necessário
+                </span>
+                <span class="text-xs font-medium text-zinc-400" id="initial-ticket-label">
+                    Inicial: R$ 15,15
+                </span>
+            </div>
+
+            <!-- Valor Principal Gigante -->
+            <div class="my-2 flex items-baseline justify-between gap-2">
+                <div id="dynamic-ticket-display" class="text-4xl sm:text-5xl font-black tracking-tight text-white">
+                    R$ 15,15
+                </div>
+                <span id="per-ride-suffix" class="text-sm font-semibold text-zinc-400">/ corrida</span>
+            </div>
+
+            <!-- Indicador de Ritmo / Saldo Adiantado ou Atrasado -->
+            <div id="pace-banner" class="mt-3 px-3.5 py-2.5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i id="pace-icon" class="ph-fill ph-equals text-zinc-400 text-lg"></i>
+                    <span id="pace-text" class="text-xs sm:text-sm font-semibold text-zinc-300">
+                        No ritmo planejado
+                    </span>
+                </div>
+                <span id="pace-diff-badge" class="text-xs font-bold px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300">
+                    R$ 0,00
+                </span>
+            </div>
+
+            <!-- Barra de Progresso Financeiro -->
+            <div class="mt-4">
+                <div class="flex justify-between text-xs font-semibold mb-1.5">
+                    <span class="text-zinc-400">Progresso da Meta</span>
+                    <span class="text-emerald-400" id="progress-percent">0%</span>
+                </div>
+                <div class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800/80 p-0.5">
+                    <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- GRID DE RESUMO: Financeiro & Corridas -->
+        <section class="grid grid-cols-2 gap-3">
+            <!-- Card Financeiro -->
+            <div class="rounded-2xl bg-zinc-900/90 border border-zinc-800/90 p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-zinc-400 mb-1">
+                    <span class="text-xs font-semibold">Arrecadado</span>
+                    <i class="ph-fill ph-wallet text-emerald-400 text-base"></i>
+                </div>
+                <div id="total-earned-display" class="text-xl font-extrabold text-emerald-400 tracking-tight">
+                    R$ 0,00
+                </div>
+                <div class="mt-2 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-xs">
+                    <span class="text-zinc-400">Falta:</span>
+                    <span id="remaining-amount-display" class="font-bold text-zinc-200">R$ 500,00</span>
+                </div>
+            </div>
+
+            <!-- Card Corridas -->
+            <div class="rounded-2xl bg-zinc-900/90 border border-zinc-800/90 p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-zinc-400 mb-1">
+                    <span class="text-xs font-semibold">Corridas</span>
+                    <i class="ph-fill ph-car-profile text-cyan-400 text-base"></i>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span id="rides-done-display" class="text-xl font-extrabold text-white tracking-tight">0</span>
+                    <span id="rides-goal-display" class="text-xs font-semibold text-zinc-500">/ 33</span>
+                </div>
+                <div class="mt-2 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-xs">
+                    <span class="text-zinc-400">Restam:</span>
+                    <span id="remaining-rides-display" class="font-bold text-cyan-400">33 corridas</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- PAINEL DE REGISTRO RÁPIDO DE CORRIDA -->
+        <section class="rounded-3xl bg-zinc-900 border border-zinc-800 p-4 shadow-lg">
+            <div class="flex items-center justify-between mb-2.5">
+                <label for="ride-amount-input" class="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                    Registrar Nova Corrida
+                </label>
+                <button type="button" onclick="clearInput()" class="text-xs font-medium text-zinc-500 hover:text-zinc-300 px-2 py-0.5">
+                    Limpar
+                </button>
+            </div>
+
+            <!-- Input Grande + Botão Registrar -->
+            <form onsubmit="handleAddRide(event)" class="flex flex-col gap-3">
+                <div class="relative flex items-center">
+                    <span class="absolute left-4 text-xl font-extrabold text-zinc-500 pointer-events-none">R$</span>
+                    <input 
+                        type="number" 
+                        id="ride-amount-input" 
+                        step="0.01" 
+                        min="0.01" 
+                        inputmode="decimal"
+                        placeholder="0,00"
+                        class="w-full bg-zinc-950 border-2 border-zinc-800 focus:border-emerald-500 rounded-2xl py-3.5 pl-12 pr-4 text-2xl font-black text-white placeholder-zinc-700 outline-none transition"
+                    >
+                </div>
+
+                <!-- Atalhos Rápidos (Soma ao valor ou preenche) -->
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button type="button" onclick="addQuickAmount(10)" class="py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700/60 text-xs sm:text-sm font-bold text-zinc-200 transition">
+                        +10
+                    </button>
+                    <button type="button" onclick="addQuickAmount(15)" class="py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700/60 text-xs sm:text-sm font-bold text-zinc-200 transition">
+                        +15
+                    </button>
+                    <button type="button" onclick="addQuickAmount(20)" class="py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700/60 text-xs sm:text-sm font-bold text-zinc-200 transition">
+                        +20
+                    </button>
+                    <button type="button" onclick="addQuickAmount(25)" class="py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700/60 text-xs sm:text-sm font-bold text-zinc-200 transition">
+                        +25
+                    </button>
+                    <button type="button" onclick="addQuickAmount(30)" class="py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700/60 text-xs sm:text-sm font-bold text-zinc-200 transition">
+                        +30
+                    </button>
+                </div>
+
+                <!-- Botão Principal de Ação -->
+                <button 
+                    type="submit" 
+                    class="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-black text-base tracking-wide shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                    <i class="ph-bold ph-plus-circle text-xl"></i>
+                    <span>REGISTRAR CORRIDA</span>
+                </button>
+            </form>
+        </section>
+
+        <!-- HISTÓRICO DO DIA -->
+        <section class="flex-1 flex flex-col mt-1">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <h2 class="text-sm font-bold text-zinc-300 flex items-center gap-2">
+                    <i class="ph-bold ph-clock-counter-clockwise text-zinc-400"></i>
+                    Corridas de Hoje
+                    <span id="history-count-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">0</span>
+                </h2>
+
+                <button 
+                    type="button" 
+                    onclick="openModal('reset-modal')" 
+                    id="reset-day-btn"
+                    class="text-xs font-semibold text-rose-400 hover:text-rose-300 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 active:scale-95 transition"
+                >
+                    <i class="ph-bold ph-arrows-clockwise"></i>
+                    <span>Zerar Dia</span>
+                </button>
+            </div>
+
+            <!-- Lista de Corridas -->
+            <div id="rides-list" class="flex flex-col gap-2.5">
+                <!-- Preenchido dinamicamente via JS -->
+            </div>
+
+            <!-- Estado Vazio -->
+            <div id="empty-state" class="rounded-2xl border border-dashed border-zinc-800 p-8 text-center flex flex-col items-center justify-center gap-2 my-1">
+                <div class="w-12 h-12 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-600">
+                    <i class="ph-duotone ph-road-horizon text-2xl"></i>
+                </div>
+                <p class="text-sm font-semibold text-zinc-400">Nenhuma corrida registrada ainda</p>
+                <p class="text-xs text-zinc-500 max-w-xs">Digite o valor da sua primeira corrida acima para recalcular sua meta automaticamente.</p>
+            </div>
+        </section>
+
+        <!-- Rodapé Discreto -->
+        <footer class="mt-4 pt-4 border-t border-zinc-900 text-center">
+            <p class="text-[11px] text-zinc-500 flex items-center justify-center gap-1.5">
+                <i class="ph-fill ph-check-circle text-emerald-500"></i>
+                Dados salvos automaticamente neste aparelho
+            </p>
+        </footer>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAIS (Sem uso de alert() ou confirm())   -->
+    <!-- ========================================== -->
+
+    <!-- 1. Modal de Configuração de Meta -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-3xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                        <i class="ph-bold ph-target text-xl"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-white">Configurar Meta Diária</h3>
+                </div>
+                <button onclick="closeModal('settings-modal')" class="p-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveSettings(event)" class="flex flex-col gap-4">
+                <div>
+                    <label for="goal-amount-input" class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                        Meta Financeira do Dia (R$)
+                    </label>
+                    <div class="relative flex items-center">
+                        <span class="absolute left-4 text-base font-bold text-zinc-500">R$</span>
+                        <input 
+                            type="number" 
+                            id="goal-amount-input" 
+                            step="0.01" 
+                            min="1" 
+                            required
+                            inputmode="decimal"
+                            oninput="updateSettingsPreview()"
+                            class="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl py-3.5 pl-11 pr-4 text-xl font-extrabold text-white outline-none"
+                        >
+                    </div>
+                </div>
+
+                <div>
+                    <label for="goal-rides-input" class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                        Quantidade de Corridas Planejadas
+                    </label>
+                    <input 
+                        type="number" 
+                        id="goal-rides-input" 
+                        step="1" 
+                        min="1" 
+                        max="200"
+                        required
+                        inputmode="numeric"
+                        oninput="updateSettingsPreview()"
+                        class="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl py-3.5 px-4 text-xl font-extrabold text-white outline-none"
+                    >
+                </div>
+
+                <!-- Preview em tempo real do Ticket Médio Inicial -->
+                <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5 flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-400">Ticket Médio Inicial:</span>
+                    <span id="settings-ticket-preview" class="text-base font-black text-cyan-400">R$ 15,15 / corrida</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mt-2">
+                    <button type="button" onclick="closeModal('settings-modal')" class="py-3.5 rounded-2xl bg-zinc-800 text-zinc-300 font-bold text-sm hover:bg-zinc-700 transition">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="py-3.5 rounded-2xl bg-emerald-500 text-zinc-950 font-black text-sm hover:bg-emerald-400 transition">
+                        Salvar Meta
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. Modal de Confirmação para Zerar o Dia -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-3xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl animate-slide-up">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-4">
+                <i class="ph-bold ph-warning-circle text-3xl"></i>
+            </div>
+            <h3 class="text-lg font-extrabold text-white mb-1">Encerrar e Zerar o Dia?</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed mb-6">
+                Todas as corridas registradas hoje serão apagadas para você iniciar um novo turno do zero. Sua meta configurada será mantida.
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closeModal('reset-modal')" class="py-3.5 rounded-2xl bg-zinc-800 text-zinc-200 font-bold text-sm hover:bg-zinc-700 transition">
+                    Voltar
+                </button>
+                <button type="button" onclick="confirmResetDay()" class="py-3.5 rounded-2xl bg-rose-600 text-white font-black text-sm hover:bg-rose-500 transition">
+                    Sim, Zerar Tudo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Modal de Dica para Instalar na Tela Inicial (PWA) -->
+    <div id="install-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-3xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
+                        <i class="ph-bold ph-device-mobile-camera text-xl"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-white">Usar como App no Celular</h3>
+                </div>
+                <button onclick="closeModal('install-modal')" class="p-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-zinc-400 mb-4 leading-relaxed">
+                Você pode fixar o <strong class="text-white">Meta Driver</strong> na tela inicial do seu celular gratuitamente para abrir em tela cheia com um toque entre as corridas:
+            </p>
+
+            <div class="flex flex-col gap-3 text-xs">
+                <div class="p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800">
+                    <div class="font-bold text-emerald-400 mb-1 flex items-center gap-1.5">
+                        <i class="ph-bold ph-android-logo text-base"></i>
+                        No Android (Google Chrome):
+                    </div>
+                    <p class="text-zinc-300 leading-relaxed">
+                        Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito e selecione <strong>"Adicionar à tela inicial"</strong> ou <strong>"Instalar aplicativo"</strong>.
+                    </p>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800">
+                    <div class="font-bold text-cyan-400 mb-1 flex items-center gap-1.5">
+                        <i class="ph-bold ph-apple-logo text-base"></i>
+                        No iPhone (Safari):
+                    </div>
+                    <p class="text-zinc-300 leading-relaxed">
+                        Toque no ícone de <strong>Compartilhar</strong> (quadrado com seta para cima na barra inferior) e escolha <strong>"Adicionar à Tela de Início"</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <button type="button" onclick="closeModal('install-modal')" class="w-full mt-5 py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-sm transition">
+                Entendi!
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast de Feedback Rápido -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="px-4 py-2.5 rounded-full bg-zinc-800 border border-zinc-700 text-white text-xs font-bold shadow-xl flex items-center gap-2">
+            <i id="toast-icon" class="ph-fill ph-check-circle text-emerald-400 text-base"></i>
+            <span id="toast-message">Corrida registrada!</span>
+        </div>
+    </div>
+
+    <!-- Lógica da Aplicação -->
+    <script>
+        // Chave de armazenamento no LocalStorage
+        const STORAGE_KEY = 'meta_driver_data_v1';
+
+        // Estado padrão inicial
+        let appState = {
+            goalAmount: 500.00,
+            goalRides: 33,
+            rides: [] // Array de objetos: { id, amount, timestamp }
+        };
+
+        // Formatador de moeda BRL (R$ 0,00)
+        const currencyFormatter = new Intl.NumberFormat('pt-BR', {
+            style: 'currency',
+            currency: 'BRL'
+        });
+
+        function formatBRL(value) {
+            return currencyFormatter.format(value);
+        }
+
+        // Carregar dados salvos ao iniciar
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && typeof parsed.goalAmount === 'number' && typeof parsed.goalRides === 'number') {
+                        appState = {
+                            goalAmount: parsed.goalAmount,
+                            goalRides: parsed.goalRides,
+                            rides: Array.isArray(parsed.rides) ? parsed.rides : []
+                        };
+                    }
+                }
+            } catch (e) {
+                console.error('Erro ao ler localStorage:', e);
+            }
+        }
+
+        // Salvar dados no localStorage
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('Erro ao salvar no localStorage:', e);
+            }
+        }
+
+        // Exibir notificação Toast discreta
+        let toastTimeout;
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            if (type === 'warning') {
+                toastIcon.className = 'ph-fill ph-warning text-amber-400 text-base';
+            } else if (type === 'delete') {
+                toastIcon.className = 'ph-fill ph-trash text-rose-400 text-base';
+            } else {
+                toastIcon.className = 'ph-fill ph-check-circle text-emerald-400 text-base';
+            }
+
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        // Som sutil de confirmação usando Web Audio API (sem dependências externas)
+        function playFeedbackSound(freq = 660) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.06, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.12);
+            } catch (e) {
+                // Ignora caso áudio esteja bloqueado
+            }
+        }
+
+        // Adicionar valor pelos botões rápidos (+10, +15, etc.)
+        function addQuickAmount(value) {
+            const input = document.getElementById('ride-amount-input');
+            const currentVal = parseFloat(input.value) || 0;
+            const newVal = currentVal + value;
+            input.value = newVal.toFixed(2);
+            playFeedbackSound(520);
+        }
+
+        // Limpar campo de valor
+        function clearInput() {
+            const input = document.getElementById('ride-amount-input');
+            input.value = '';
+            input.focus();
+        }
+
+        // Registrar nova corrida
+        function handleAddRide(event) {
+            event.preventDefault();
+            const input = document.getElementById('ride-amount-input');
+            const amount = parseFloat(input.value);
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast('Digite um valor válido para a corrida', 'warning');
+                input.focus();
+                return;
+            }
+
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+            const newRide = {
+                id: Date.now().toString(),
+                amount: Math.round(amount * 100) / 100,
+                time: timeStr
+            };
+
+            // Adiciona no início da lista (mais recente no topo)
+            appState.rides.unshift(newRide);
+            saveState();
+            renderUI();
+
+            input.value = '';
+            playFeedbackSound(780);
+            showToast(`+${formatBRL(newRide.amount)} registrado!`);
+        }
+
+        // Excluir uma corrida específica
+        function deleteRide(id) {
+            const index = appState.rides.findIndex(r => r.id === id);
+            if (index !== -1) {
+                const removed = appState.rides[index];
+                appState.rides.splice(index, 1);
+                saveState();
+                renderUI();
+                showToast(`Corrida de ${formatBRL(removed.amount)} removida`, 'delete');
+            }
+        }
+
+        // Controle de Modais
+        function openModal(modalId) {
+            document.getElementById(modalId).classList.remove('hidden');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        function openSettingsModal() {
+            document.getElementById('goal-amount-input').value = appState.goalAmount;
+            document.getElementById('goal-rides-input').value = appState.goalRides;
+            updateSettingsPreview();
+            openModal('settings-modal');
+        }
+
+        function updateSettingsPreview() {
+            const amount = parseFloat(document.getElementById('goal-amount-input').value) || 0;
+            const rides = parseInt(document.getElementById('goal-rides-input').value) || 1;
+            const avg = amount / rides;
+            document.getElementById('settings-ticket-preview').textContent = `${formatBRL(avg)} / corrida`;
+        }
+
+        function saveSettings(event) {
+            event.preventDefault();
+            const amount = parseFloat(document.getElementById('goal-amount-input').value);
+            const rides = parseInt(document.getElementById('goal-rides-input').value);
+
+            if (isNaN(amount) || amount <= 0 || isNaN(rides) || rides <= 0) {
+                showToast('Preencha valores válidos para a meta', 'warning');
+                return;
+            }
+
+            appState.goalAmount = Math.round(amount * 100) / 100;
+            appState.goalRides = rides;
+            saveState();
+            renderUI();
+            closeModal('settings-modal');
+            showToast('Meta diária atualizada!');
+        }
+
+        function confirmResetDay() {
+            appState.rides = [];
+            saveState();
+            renderUI();
+            closeModal('reset-modal');
+            showToast('Novo dia iniciado! Tudo zerado.');
+        }
+
+        // Renderizar toda a interface com os cálculos dinâmicos
+        function renderUI() {
+            const { goalAmount, goalRides, rides } = appState;
+
+            // Cálculos Base
+            const initialTicket = goalAmount / goalRides;
+            const totalEarned = rides.reduce((sum, r) => sum + r.amount, 0);
+            const ridesDone = rides.length;
+
+            const remainingAmount = Math.max(0, goalAmount - totalEarned);
+            const remainingRides = Math.max(0, goalRides - ridesDone);
+
+            // Cálculo do Ritmo / Saldo em relação ao planejado
+            // Quanto deveria ter feito até agora com base no ticket médio inicial
+            const expectedEarnedForRidesDone = ridesDone * initialTicket;
+            const paceDiff = totalEarned - expectedEarnedForRidesDone;
+
+            // Atualizar Cabeçalho
+            document.getElementById('header-goal-summary').textContent = 
+                `Meta: ${formatBRL(goalAmount)} • ${goalRides} corridas`;
+            document.getElementById('initial-ticket-label').textContent = 
+                `Inicial: ${formatBRL(initialTicket)}`;
+
+            // Atualizar Cards de Resumo
+            document.getElementById('total-earned-display').textContent = formatBRL(totalEarned);
+            document.getElementById('remaining-amount-display').textContent = formatBRL(remainingAmount);
+            document.getElementById('rides-done-display').textContent = ridesDone;
+            document.getElementById('rides-goal-display').textContent = `/ ${goalRides}`;
+            document.getElementById('remaining-rides-display').textContent = 
+                remainingRides === 1 ? '1 corrida' : `${remainingRides} corridas`;
+
+            // Barra de Progresso
+            const percent = Math.min(100, Math.round((totalEarned / goalAmount) * 100));
+            document.getElementById('progress-percent').textContent = `${percent}%`;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+
+            // CARD PRINCIPAL: Novo Ticket Médio Necessário
+            const dynamicTicketEl = document.getElementById('dynamic-ticket-display');
+            const perRideSuffixEl = document.getElementById('per-ride-suffix');
+            const heroBadgeEl = document.getElementById('hero-badge');
+            const heroGlowEl = document.getElementById('hero-glow');
+            const heroCardEl = document.getElementById('hero-card');
+
+            if (remainingAmount <= 0) {
+                // META BATIDA!
+                dynamicTicketEl.textContent = 'Meta Batida! 🎉';
+                dynamicTicketEl.className = 'text-3xl sm:text-4xl font-black tracking-tight text-emerald-400';
+                perRideSuffixEl.classList.add('hidden');
+                heroBadgeEl.innerHTML = '<i class="ph-fill ph-trophy text-sm"></i> Objetivo Concluído';
+                heroBadgeEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5';
+                heroGlowEl.className = 'absolute -top-16 -right-16 w-48 h-48 bg-emerald-500/25 rounded-full blur-3xl pointer-events-none transition-colors duration-500';
+                heroCardEl.classList.add('border-emerald-500/40');
+            } else if (remainingRides === 0 && remainingAmount > 0) {
+                // Atingiu o número de corridas planejadas, mas ainda falta valor financeiro
+                dynamicTicketEl.textContent = formatBRL(remainingAmount);
+                dynamicTicketEl.className = 'text-4xl sm:text-5xl font-black tracking-tight text-amber-400';
+                perRideSuffixEl.textContent = 'em +1 corrida extra';
+                perRideSuffixEl.classList.remove('hidden');
+                heroBadgeEl.innerHTML = '<i class="ph-fill ph-lightning text-sm"></i> Corrida Extra Necessária';
+                heroBadgeEl.className = 'text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5';
+                heroGlowEl.className = 'absolute -top-16 -right-16 w-40 h-40 bg-amber-500/20 rounded-full blur-3xl pointer-events-none transition-colors duration-500';
+                heroCardEl.classList.remove('border-emerald-500/40');
+            } else {
+                // Cálculo dinâmico padrão: Valor Restante / Corridas Restantes
+                const newRequiredTicket = remainingAmount / remainingRides;
+                dynamicTicketEl.textContent = formatBRL(newRequiredTicket);
+                
+                // Cor muda se o novo ticket ficou mais fácil (menor ou igual ao inicial) ou mais exigente
+                if (newRequiredTicket <= initialTicket) {
+                    dynamicTicketEl.className = 'text-4xl sm:text-5xl font-black tracking-tight text-emerald-400';
+                    heroGlowEl.className = 'absolute -top-16 -right-16 w-40 h-40 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none transition-colors duration-500';
+                } else {
+                    dynamicTicketEl.className = 'text-4xl sm:text-5xl font-black tracking-tight text-white';
+                    heroGlowEl.className = 'absolute -top-16 -right-16 w-40 h-40 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none transition-colors duration-500';
+                }
+
+                perRideSuffixEl.textContent = '/ corrida';
+                perRideSuffixEl.classList.remove('hidden');
+                heroBadgeEl.innerHTML = '<i class="ph-fill ph-target text-sm"></i> Novo Ticket Médio Necessário';
+                heroBadgeEl.className = 'text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5';
+                heroCardEl.classList.remove('border-emerald-500/40');
+            }
+
+            // Banner de Saldo Adiantado / Atrasado
+            const paceIcon = document.getElementById('pace-icon');
+            const paceText = document.getElementById('pace-text');
+            const paceBadge = document.getElementById('pace-diff-badge');
+
+            if (ridesDone === 0) {
+                paceIcon.className = 'ph-fill ph-play-circle text-cyan-400 text-lg';
+                paceText.textContent = 'Pronto para iniciar o turno';
+                paceText.className = 'text-xs sm:text-sm font-semibold text-zinc-300';
+                paceBadge.textContent = formatBRL(0);
+                paceBadge.className = 'text-xs font-bold px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-400';
+            } else if (paceDiff >= 0.01) {
+                paceIcon.className = 'ph-fill ph-trend-up text-emerald-400 text-lg';
+                paceText.textContent = 'Você está adiantado na meta!';
+                paceText.className = 'text-xs sm:text-sm font-semibold text-emerald-300';
+                paceBadge.textContent = `+${formatBRL(paceDiff)}`;
+                paceBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+            } else if (paceDiff <= -0.01) {
+                paceIcon.className = 'ph-fill ph-trend-down text-amber-400 text-lg';
+                paceText.textContent = 'Abaixo do ritmo planejado';
+                paceText.className = 'text-xs sm:text-sm font-semibold text-amber-300';
+                paceBadge.textContent = `-${formatBRL(Math.abs(paceDiff))}`;
+                paceBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30';
+            } else {
+                paceIcon.className = 'ph-fill ph-equals text-cyan-400 text-lg';
+                paceText.textContent = 'Exatamente no ritmo planejado';
+                paceText.className = 'text-xs sm:text-sm font-semibold text-zinc-200';
+                paceBadge.textContent = formatBRL(0);
+                paceBadge.className = 'text-xs font-bold px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300';
+            }
+
+            // Renderizar Lista de Histórico
+            const ridesListEl = document.getElementById('rides-list');
+            const emptyStateEl = document.getElementById('empty-state');
+            const historyBadgeEl = document.getElementById('history-count-badge');
+            const resetBtnEl = document.getElementById('reset-day-btn');
+
+            historyBadgeEl.textContent = ridesDone;
+
+            if (ridesDone === 0) {
+                ridesListEl.innerHTML = '';
+                emptyStateEl.classList.remove('hidden');
+                resetBtnEl.classList.add('opacity-40', 'pointer-events-none');
+            } else {
+                emptyStateEl.classList.add('hidden');
+                resetBtnEl.classList.remove('opacity-40', 'pointer-events-none');
+
+                ridesListEl.innerHTML = rides.map((ride, idx) => {
+                    const rideNumber = ridesDone - idx;
+                    const diffFromInitial = ride.amount - initialTicket;
+                    const isPositive = diffFromInitial >= 0;
+
+                    const badgeColor = isPositive 
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' 
+                        : 'bg-amber-500/15 text-amber-400 border-amber-500/25';
+
+                    const diffSign = isPositive ? '+' : '-';
+                    const diffFormatted = `${diffSign}${formatBRL(Math.abs(diffFromInitial))}`;
+
+                    return `
+                        <div class="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800/90 animate-slide-up">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center text-xs font-extrabold text-zinc-400">
+                                    #${rideNumber}
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-base font-extrabold text-white">${formatBRL(ride.amount)}</span>
+                                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${badgeColor}">
+                                            ${diffFormatted}
+                                        </span>
+                                    </div>
+                                    <span class="text-xs text-zinc-500 flex items-center gap-1 mt-0.5">
+                                        <i class="ph ph-clock"></i> ${ride.time} • vs média inicial
+                                    </span>
+                                </div>
+                            </div>
+
+                            <button 
+                                type="button" 
+                                onclick="deleteRide('${ride.id}')" 
+                                aria-label="Excluir corrida"
+                                class="p-2.5 rounded-xl text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 active:scale-90 transition"
+                            >
+                                <i class="ph-bold ph-trash text-lg"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // Inicializar aplicação
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderUI();
+        });
+    </script>
+</body>
+</html>
